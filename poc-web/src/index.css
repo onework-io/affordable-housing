@@ -80,3 +80,4 @@ body { @apply bg-paper text-ink font-sans antialiased; }
 .bv-unit-label b { font-family: "Noto Serif TC", serif; font-size: 13px; color: #1e2a3f; }
 .bv-unit-label.on { border-color: #d6b875; }
 .bv-unit-label.on span { color: #a8823a; font-weight: 600; }
+.bv-unit-label i { font-style: normal; font-size: 10px; color: #1f3a5f; font-weight: 600; margin-top: 1px; }

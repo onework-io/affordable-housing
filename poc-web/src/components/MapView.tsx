@@ -21,6 +21,11 @@ import { fmtKm, haversine } from '@/utils/geo'
 import { busLayers, loadBuses, positions, type Bus, type BusState } from '@/sim/busSim'
 const DEMO = import.meta.env.DEV || new URLSearchParams(location.search).has('demo')
 import { resolveAsset } from '@/utils/assetUrl'
+import { useUiStore } from '@/store/useUiStore'
+import { routeLayers, timeOfDay } from '@/front/scene'
+
+/** 給前台外框（設施標籤、模擬一天）取得地圖實例 */
+export const mapHolder: { map: maplibregl.Map | null } = { map: null }
 
 const lighting = new LightingEffect({
   ambient: new AmbientLight({ color: [255, 255, 255], intensity: 1.6 }),
@@ -116,6 +121,7 @@ export function MapView() {
       attributionControl: { compact: true },
     })
     mapRef.current = map
+    mapHolder.map = map
     // 開發模式或網址帶 ?demo（錄製操作影片用）時開放地圖物件
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('demo')) (window as unknown as { __map: maplibregl.Map }).__map = map
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
@@ -232,6 +238,7 @@ export function MapView() {
       ro.disconnect()
       map.remove()
       mapRef.current = null
+      mapHolder.map = null
     }
   }, [])
 
@@ -280,7 +287,9 @@ export function MapView() {
   }, [s.poiSel])
 
   // 圖層
-  const layers = useMemo(
+  const route = useUiStore((u) => u.route)
+  const hour = useUiStore((u) => u.hour)
+  const layers0 = useMemo(
     () =>
       buildLayers({
         viewMode: s.viewMode,
@@ -307,6 +316,27 @@ export function MapView() {
       }),
     [s.poiHits, s.poiSel, s.showPoi, s.viewMode, s.communities, manifests, meshUrls, uploadUrls, s.facilities, s.categories, s.query, s.result, s.selectedCommunityId, unit, s.floorFilter, s.busStops, s.showBus, near, s.viewshed, s.sunlight, s.sunStep],
   )
+  const layers = useMemo(() => [...layers0, ...(routeLayers(route) as typeof layers0)], [layers0, route])
+
+  // 時段光線：依太陽高度角改變建物光照與地圖色調
+  useEffect(() => {
+    const t = timeOfDay(hour)
+    overlayRef.current?.setProps({ effects: [t.effect] })
+    const map = mapRef.current
+    if (!map) return
+    const apply = () => {
+      const set = (layer: string, prop: string, v: unknown) => map.getLayer(layer) && map.setPaintProperty(layer, prop, v)
+      set('bg', 'background-color', t.map.bg)
+      for (const id of ['basemap-emap', 'basemap-photo']) {
+        set(id, 'raster-opacity', t.map.rasterOpacity)
+        set(id, 'raster-brightness-max', t.map.brightMax)
+      }
+      for (const id of EXTRUSION_LAYERS) set(id, 'fill-extrusion-color', t.map.building)
+    }
+    if (map.isStyleLoaded()) apply()
+    else map.once('idle', apply)
+  }, [hour])
+
   // 動態公車（模擬）：每一幀只重算公車圖層，其餘圖層沿用
   useEffect(() => {
     if (s.busSim && !buses.length) loadBuses().then(setBuses).catch(console.error)
@@ -427,7 +457,11 @@ export function MapView() {
     const map = mapRef.current
     const f = s.fly
     if (!map || !f) return
-    if (f.bounds) map.fitBounds(f.bounds, { padding: { top: 60, bottom: 60, left: 60, right: 60 }, pitch: map.getPitch(), bearing: map.getBearing(), duration: 900 })
+    // 留出上方品牌列、下方回答卡／分頁列、桌機左側面板的空間
+    const mobile = window.innerWidth < 768
+    const sheet = !!useUiStore.getState().tab
+    const padding = mobile ? { top: 90, bottom: sheet ? Math.round(window.innerHeight * 0.62) + 10 : 330, left: 40, right: 70 } : { top: 110, bottom: 170, left: sheet ? 450 : 80, right: 480 }
+    if (f.bounds) map.fitBounds(f.bounds, { padding, pitch: map.getPitch(), bearing: map.getBearing(), duration: 900, maxZoom: 16.6 })
     else if (f.center) map.flyTo({ center: f.center, zoom: f.zoom ?? 16, duration: 1100, essential: true })
   }, [s.fly])
 
@@ -437,69 +471,75 @@ export function MapView() {
     if (canvas) canvas.style.cursor = s.pickingPoint ? 'crosshair' : ''
   }, [s.pickingPoint])
 
+  const layersOpen = useUiStore((u) => u.layersOpen)
+  const setLayersOpen = useUiStore((u) => u.setLayersOpen)
+  const ctl = 'grid h-10 w-10 place-items-center text-[13px] font-semibold transition'
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" />
 
-      <div className="absolute right-3 top-3 flex overflow-hidden rounded-lg border border-slate-200 bg-white shadow-card">
-        {(['2d', '3d'] as const).map((m) => (
-          <button
-            key={m}
-            data-testid={`view-${m}`}
-            onClick={() => s.setViewMode(m)}
-            className={`px-3 py-1.5 text-sm font-semibold ${s.viewMode === m ? 'bg-brand text-white' : 'text-ink hover:bg-brand-soft'}`}
-          >
-            {m.toUpperCase()}
-          </button>
-        ))}
-      </div>
-
-      {s.pickingPoint && (
-        <div className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-ink/85 px-4 py-1.5 text-sm text-white shadow-card">
-          點選地圖指定中心點（例如工作地點、學校）
-        </div>
-      )}
-
-      {OVERLAYS.length > 0 && (
-        <div className="absolute left-3 top-12 space-y-1 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-2 text-xs shadow-card">
-          {OVERLAYS.map((o) => (
-            <label key={o.id} className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                className="accent-brand"
-                data-testid={`overlay-${o.id}`}
-                checked={overlays[o.id]}
-                onChange={(e) => setOverlays((prev) => ({ ...prev, [o.id]: e.target.checked }))}
-              />
-              {o.label}
-            </label>
-          ))}
-          <div className="pt-0.5 text-[10px] text-ink-faint">桃園市圖層 zoom ≥ 16 顯示</div>
-        </div>
-      )}
-      {PACKED_TILES && (
-        <div className="pointer-events-none absolute bottom-10 left-3 rounded-md bg-white/90 px-2 py-1 text-[11px] text-ink-muted shadow-card">展示版：底圖與 3D 建物為預先打包的桃園區範圍（桃園市圖層僅供內部展示）</div>
-      )}
-      {USE_BASEMAP ? (
-        <div className="absolute left-3 top-3 flex overflow-hidden rounded-lg border border-slate-200 bg-white text-xs shadow-card">
-          {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
+      {/* 右側控制列：2D／3D、圖層 */}
+      <div className="absolute right-3 top-[84px] z-10 flex flex-col items-end gap-2 md:top-[92px]">
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/70 bg-white/90 shadow-float backdrop-blur">
+          {(['3d', '2d'] as const).map((m) => (
             <button
-              key={id}
-              data-testid={`basemap-${id}`}
-              onClick={() => setBasemap(id)}
-              className={`px-2.5 py-1.5 font-medium ${basemap === id ? 'bg-ink text-white' : 'text-ink hover:bg-brand-soft'}`}
+              key={m}
+              data-testid={`view-${m}`}
+              onClick={() => s.setViewMode(m)}
+              className={`${ctl} ${s.viewMode === m ? 'bg-brand text-white' : 'text-ink hover:bg-brand-soft'}`}
             >
-              {BASEMAPS[id].label}
+              {m.toUpperCase()}
             </button>
           ))}
         </div>
-      ) : (
-        <div className="absolute left-3 top-3 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800 shadow-card">展示版未載入底圖與周邊白模（需連網的本機版才有）</div>
-      )}
-
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-700/80 py-1 text-center text-[11px] text-white">
-        社區資料查詢日 115.10.07（示範資料）；3D 為 PoC 替代模型，生活圈為距離圈示意，不代表實際可達時間。
+        <button
+          className={`${ctl} rounded-2xl border border-white/70 shadow-float backdrop-blur ${layersOpen ? 'bg-brand text-white' : 'bg-white/90 text-ink'}`}
+          data-testid="layers-btn"
+          title="底圖與圖層"
+          onClick={() => setLayersOpen(!layersOpen)}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M12 3 2 8.5 12 14l10-5.5L12 3Z" /><path d="m2 13.5 10 5.5 10-5.5" /></svg>
+        </button>
+        {layersOpen && (
+          <div className="w-60 space-y-3 rounded-2xl border border-white/70 bg-white/95 p-3 text-xs shadow-float backdrop-blur" data-testid="layers-panel">
+            {USE_BASEMAP && (
+              <div>
+                <div className="mb-1.5 text-[11px] font-medium text-ink-muted">底圖</div>
+                <div className="flex overflow-hidden rounded-full border border-slate-200">
+                  {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
+                    <button key={id} data-testid={`basemap-${id}`} onClick={() => setBasemap(id)} className={`flex-1 px-2.5 py-1.5 font-medium ${basemap === id ? 'bg-brand text-white' : 'text-ink hover:bg-brand-soft'}`}>
+                      {BASEMAPS[id].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {OVERLAYS.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-ink-muted">圖層</div>
+                {OVERLAYS.map((o) => (
+                  <label key={o.id} className="flex cursor-pointer items-center gap-2">
+                    <input type="checkbox" className="accent-brand" data-testid={`overlay-${o.id}`} checked={overlays[o.id]} onChange={(e) => setOverlays((prev) => ({ ...prev, [o.id]: e.target.checked }))} />
+                    {o.label}
+                  </label>
+                ))}
+                <div className="text-[10px] text-ink-faint">桃園市圖層 zoom ≥ 16 顯示</div>
+              </div>
+            )}
+            <p className="border-t border-slate-100 pt-2 text-[10px] leading-snug text-ink-faint">
+              社區資料查詢日 115.10.07（示範資料）；3D 為 PoC 替代模型；生活圈為距離圈示意。
+              {PACKED_TILES && ' 展示版底圖與 3D 建物為預先打包的桃園區範圍（桃園市圖層僅供內部展示）。'}
+              {!USE_BASEMAP && ' 展示版未載入底圖與周邊白模。'}
+            </p>
+          </div>
+        )}
       </div>
+
+      {s.pickingPoint && (
+        <div className="absolute left-1/2 top-[84px] z-10 -translate-x-1/2 rounded-full bg-brand/90 px-4 py-1.5 text-sm text-white shadow-float">
+          點選地圖指定中心點（例如工作地點、學校）
+        </div>
+      )}
     </div>
   )
 }

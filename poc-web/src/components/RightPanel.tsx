@@ -16,7 +16,7 @@ const STATUS: Record<Unit['status'], { label: string; cls: string }> = {
 }
 const price = (u: Unit) => (u.status === 'sold' ? '—' : u.price ? `${u.price.toLocaleString()} 萬` : '待公告')
 
-export function RightPanel() {
+function useRight() {
   const s = useAppStore()
   const c = selectedCommunity(s)
   const unit = selectedUnit(s)
@@ -39,26 +39,17 @@ export function RightPanel() {
     }))
   }, [c, s.facilities, s.query])
 
-  if (!c) {
-    return (
-      <aside className="h-full w-[340px] shrink-0 overflow-y-auto p-3">
-        <div className="panel p-5 text-sm text-ink-muted">
-          <h2 className="mb-2 text-base font-bold text-ink">選取建案</h2>
-          點地圖上的社區標籤、3D 建物，或左側「圈內社區」，查看基本資料與房源。
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-xs">
-            <li>3D 模式下點建物的某一層，會列出該層戶別</li>
-            <li>起點可改為「地圖指定位置」，用工作地點或學校找住宅</li>
-          </ul>
-        </div>
-      </aside>
-    )
-  }
+  return { s, c, unit, fActive, list, inCompare, nearby }
+}
 
+export function CommunityCard() {
+  const { s, c, unit, fActive, list, inCompare } = useRight()
+  if (!c) return <NoSelection />
   const total = c.towers.reduce((n, t) => n + (t.toFloor - t.fromFloor + 1) * t.unitCodes.length, 0)
   const towerLabel = (id: string) => c.towers.find((t) => t.id === id)?.label ?? ''
 
   return (
-    <aside className="flex h-full w-[340px] shrink-0 flex-col gap-3 overflow-y-auto p-3" data-testid="right-panel">
+    <>
       <section className="panel p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -156,9 +147,15 @@ export function RightPanel() {
         </section>
       )}
 
-      <ViewshedCard towerLabel={towerLabel} />
-      <SunlightCard towerLabel={towerLabel} />
+    </>
+  )
+}
 
+export function NearbyCard() {
+  const { s, c, nearby } = useRight()
+  if (!c) return null
+  return (
+    <>
       {nearby && s.query && (
         <section className="panel p-4">
           <h3 className="mb-2 text-sm font-bold">
@@ -189,6 +186,33 @@ export function RightPanel() {
           </ul>
         </section>
       )}
+    </>
+  )
+}
+
+function NoSelection() {
+  return (
+        <div className="panel p-5 text-sm text-ink-muted">
+          <h2 className="mb-2 text-base font-bold text-ink">選取建案</h2>
+          點地圖上的社區標籤、3D 建物，或「房源」分頁的圈內社區，查看基本資料與房源。
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-xs">
+            <li>3D 模式下點建物的某一層，會列出該層戶別</li>
+            <li>起點可改為「地圖指定位置」，用工作地點或學校找住宅</li>
+          </ul>
+        </div>
+  )
+}
+
+export function RightPanel() {
+  const s = useAppStore()
+  const c = selectedCommunity(s)
+  if (!c) return <aside className="h-full w-[340px] shrink-0 overflow-y-auto p-3"><NoSelection /></aside>
+  return (
+    <aside className="flex h-full w-[340px] shrink-0 flex-col gap-3 overflow-y-auto p-3" data-testid="right-panel">
+      <CommunityCard />
+      <ViewshedCard towerLabel={(id) => c.towers.find((t) => t.id === id)?.label ?? ''} />
+      <SunlightCard towerLabel={(id) => c.towers.find((t) => t.id === id)?.label ?? ''} />
+      <NearbyCard />
     </aside>
   )
 }
@@ -236,7 +260,7 @@ function UnitDetail({ unit, towerLabel }: { unit: Unit; towerLabel: string }) {
 }
 
 /** 視野分析：從選取的樓層看出去，哪些地方看得到 */
-function ViewshedCard({ towerLabel }: { towerLabel: (id: string) => string }) {
+export function ViewshedCard({ towerLabel }: { towerLabel: (id: string) => string }) {
   const s = useAppStore()
   const u = selectedUnit(s)
   const floor = s.floorFilter ?? (u ? { tower: u.tower, level: u.level } : null)
@@ -288,7 +312,7 @@ function ViewshedCard({ towerLabel }: { towerLabel: (id: string) => string }) {
   )
 }
 
-function SunlightCard({ towerLabel }: { towerLabel: (id: string) => string }) {
+export function SunlightCard({ towerLabel }: { towerLabel: (id: string) => string }) {
   const s = useAppStore()
   const c = selectedCommunity(s)
   const u = selectedUnit(s)

@@ -22,7 +22,7 @@ function BandChips({ bands, value, onChange, prefix }: { bands: Band[]; value: s
   )
 }
 
-export function LeftPanel() {
+function useLeft() {
   const s = useAppStore()
   const lc = useAdminStore((a) => a.lifeCircle)
   const catEnabled = useAdminStore((a) => a.categoryEnabled)
@@ -37,9 +37,13 @@ export function LeftPanel() {
   const matchInCircle = inCircle.reduce((n, c) => n + (s.matchCounts[c.id] ?? 0), 0)
   const onSaleTotal = listed.reduce((n, c) => n + (s.onSaleCounts[c.id] ?? 0), 0)
   const facCount = (cat: string) => s.result?.facilities.filter((f) => f.category === cat).length ?? 0
+  return { s, lc, catEnabled, ticks, centerValue, inCircle, fActive, listed, matchTotal, matchCommunities, matchInCircle, onSaleTotal, facCount }
+}
 
+export function LifeCircleSection() {
+  const { s, lc, catEnabled, ticks, centerValue, fActive, listed, matchTotal, matchCommunities, matchInCircle, onSaleTotal, facCount } = useLeft()
+  void lc; void catEnabled; void ticks; void centerValue; void fActive; void listed; void matchTotal; void matchCommunities; void matchInCircle; void onSaleTotal; void facCount
   return (
-    <aside className="flex h-full w-[300px] shrink-0 flex-col gap-3 overflow-y-auto p-3">
       <section className="panel space-y-3 p-4">
         <h2 className="text-base font-bold">生活圈設定</h2>
 
@@ -108,7 +112,13 @@ export function LeftPanel() {
           分析生活圈
         </button>
       </section>
+  )
+}
 
+export function FilterSection() {
+  const { s, lc, catEnabled, ticks, centerValue, fActive, listed, matchTotal, matchCommunities, matchInCircle, onSaleTotal, facCount } = useLeft()
+  void lc; void catEnabled; void ticks; void centerValue; void fActive; void listed; void matchTotal; void matchCommunities; void matchInCircle; void onSaleTotal; void facCount
+  return (
       <section className="panel space-y-3 p-4" data-testid="filter-panel">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold">條件篩選</h2>
@@ -155,7 +165,13 @@ export function LeftPanel() {
         </div>
         {s.filter.price !== 'all' && <p className="text-[11px] text-ink-faint">總價條件不含「待公告」戶別。</p>}
       </section>
+  )
+}
 
+export function InCircleSection() {
+  const { s, lc, catEnabled, ticks, centerValue, fActive, listed, matchTotal, matchCommunities, matchInCircle, onSaleTotal, facCount } = useLeft()
+  void lc; void catEnabled; void ticks; void centerValue; void fActive; void listed; void matchTotal; void matchCommunities; void matchInCircle; void onSaleTotal; void facCount
+  return (
       <section className="panel space-y-2 p-4">
         <div className="flex items-baseline justify-between">
           <h3 className="text-sm font-bold">圈內社區 {listed.length} 個</h3>
@@ -194,9 +210,13 @@ export function LeftPanel() {
           })}
         </ul>
       </section>
+  )
+}
 
-      <PoiSearch />
-
+export function FacilitiesSection() {
+  const { s, lc, catEnabled, ticks, centerValue, fActive, listed, matchTotal, matchCommunities, matchInCircle, onSaleTotal, facCount } = useLeft()
+  void lc; void catEnabled; void ticks; void centerValue; void fActive; void listed; void matchTotal; void matchCommunities; void matchInCircle; void onSaleTotal; void facCount
+  return (
       <section className="panel space-y-2 p-4">
         <h3 className="text-sm font-bold">顯示周邊設施</h3>
         {CATEGORY_KEYS.filter((cat) => catEnabled[cat] !== false).map((cat) => (
@@ -238,6 +258,17 @@ export function LeftPanel() {
           僅顯示銷售中
         </label>
       </section>
+  )
+}
+
+export function LeftPanel() {
+  return (
+    <aside className="flex h-full w-[300px] shrink-0 flex-col gap-3 overflow-y-auto p-3">
+      <LifeCircleSection />
+      <FilterSection />
+      <InCircleSection />
+      <PoiSearch />
+      <FacilitiesSection />
     </aside>
   )
 }

@@ -12,7 +12,9 @@ import { CATEGORY } from '@/config/lifeCircle'
 import { circlePolygon, haversine } from '@/utils/geo'
 import { floorElevation, towerFootprint, uploadPlacement } from '@/utils/uploadModel'
 
-const BRAND: [number, number, number] = [5, 150, 105] // 主色（翠綠）
+const BRAND: [number, number, number] = [168, 130, 58] // 生活圈線：金色
+const SEL: [number, number, number] = [236, 226, 204] // 選取建物：暖石色
+const HL: [number, number, number, number] = [196, 152, 64, 255] // 標示樓層：金
 /** 3D 設施立標高度（公尺） */
 const TAG_HEIGHT = 55
 const WHITE: [number, number, number] = [248, 248, 246]
@@ -133,9 +135,9 @@ export function buildLayers(ctx: LayerContext): Layer[] {
         id: 'life-circle',
         data: [{ polygon: circlePolygon(query.center, query.radiusKm) }],
         getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-        getFillColor: [...BRAND, 26],
-        getLineColor: [...BRAND, 230],
-        lineWidthMinPixels: 2.5,
+        getFillColor: [...BRAND, 14],
+        getLineColor: [...BRAND, 200],
+        lineWidthMinPixels: 1.5,
         stroked: true,
         filled: true,
         updateTriggers: { getPolygon: [query.radiusKm, query.center.join(',')] },
@@ -392,7 +394,7 @@ export function buildLayers(ctx: LayerContext): Layer[] {
         getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
         extruded: is3d,
         getElevation: height,
-        getFillColor: selected ? (hl ? [250, 250, 248, 110] : [...BRAND, 235]) : [...WHITE, 245],
+        getFillColor: selected ? (hl ? [250, 250, 248, 110] : [...SEL, 245]) : [...WHITE, 245],
         getLineColor: [180, 180, 180],
         material: { ambient: 0.55, diffuse: 0.6, shininess: 8 },
         pickable: true,
@@ -408,7 +410,7 @@ export function buildLayers(ctx: LayerContext): Layer[] {
           getPolygon: (d: { polygon: number[][] }) => d.polygon,
           extruded: true,
           getElevation: fh * 0.92,
-          getFillColor: [...BRAND, 255],
+          getFillColor: HL,
           material: { ambient: 0.6, diffuse: 0.6 },
         }),
       )
@@ -430,8 +432,8 @@ export function buildLayers(ctx: LayerContext): Layer[] {
       byMesh.get(f.mesh)!.push({ communityId: c.id, ...f })
     }
     const colorOf = (d: FloorDatum): [number, number, number, number] => {
-      if (hl) return d.tower === hl.tower && d.level === hl.level ? [16, 185, 129, 255] : [236, 236, 232, 70]
-      if (selected) return [...BRAND, 255]
+      if (hl) return d.tower === hl.tower && d.level === hl.level ? HL : [236, 236, 232, 70]
+      if (selected) return [...SEL, 255]
       return [...WHITE, 255]
     }
     for (const mesh of manifest.meshes) {
@@ -463,7 +465,7 @@ export function buildLayers(ctx: LayerContext): Layer[] {
     const p = uploadPlacement(m)
     const selected = ctx.selectedCommunityId === c.id
     const hl = selected ? ctx.selectedUnit ?? (ctx.floorFilter ? { level: ctx.floorFilter.level } : null) : null
-    const fill: [number, number, number, number] = hl ? [236, 236, 232, 90] : selected ? [...BRAND, 255] : [...WHITE, 255]
+    const fill: [number, number, number, number] = hl ? [236, 236, 232, 90] : selected ? [...SEL, 255] : [...WHITE, 255]
     out.push(
       new ScenegraphLayer<{ id: string }>({
         id: `upload-${c.id}-${m.uploadedAt ?? ''}`,
@@ -491,7 +493,7 @@ export function buildLayers(ctx: LayerContext): Layer[] {
           getPolygon: (d: { polygon: number[][] }) => d.polygon,
           extruded: true,
           getElevation: fh * 0.92,
-          getFillColor: [16, 185, 129, 230],
+          getFillColor: [196, 152, 64, 230],
           material: { ambient: 0.6, diffuse: 0.6 },
         }),
       )

@@ -1,7 +1,7 @@
 // 共用狀態：2D/3D 是同一個地圖實例，選取建案、查詢條件與生活圈都放在這裡，切換圖台不會遺失。
 import { create } from 'zustand'
 import type { BusStop, Community, Facility, FacilityCategory, LifeCircleQuery, LifeCircleResult, LngLat, ModelManifest, PoiCategory, PoiHit, TravelMode, Unit, ViewMode } from '@/types'
-import { CATEGORY_KEYS, defaultMinutes, minuteRange, radiusKm } from '@/config/lifeCircle'
+import { defaultMinutes, minuteRange, radiusKm } from '@/config/lifeCircle'
 import * as api from '@/services/api'
 import { loadPoiDb, searchPoi } from '@/services/poi'
 import { circleBounds } from '@/utils/geo'
@@ -149,7 +149,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   minutes: defaultMinutes(),
   center: { type: 'community', id: 'A11' },
   pickingPoint: false,
-  categories: new Set(CATEGORY_KEYS),
+  // 示範設施點預設不顯示（真實設施以「走幾分」標籤呈現），可在生活機能分頁開啟
+  categories: new Set<FacilityCategory>(),
   onlyOnSale: false,
   query: null,
   result: null,
@@ -162,8 +163,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   compareOpen: false,
 
   busStops: [],
-  showBus: true,
-  busSim: true,
+  showBus: false,
+  busSim: false,
   viewshed: null,
   viewshedBusy: false,
   viewshedRadius: 600,
@@ -182,7 +183,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   poiAll: [],
   poiHits: [],
   poiSel: null,
-  showPoi: true,
+  showPoi: false,
 
   init: async () => {
     const [communities, onSaleCounts, facilities, allUnits, busStops] = await Promise.all([api.getCommunities(), api.getOnSaleCounts(), api.getFacilities(), api.getAllUnits(), api.getBusStops()])

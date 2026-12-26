@@ -63,7 +63,7 @@ export const GOOGLE_3DTILES_KEY: string = import.meta.env.VITE_GOOGLE_3DTILES_KE
 export const GOOGLE_3DTILES_URL = 'https://tile.googleapis.com/v1/3dtiles/root.json'
 export const HAS_3DTILES = !!(TILESET_URL || GOOGLE_3DTILES_KEY)
 
-export const BG_COLOR = '#eef1f4'
+export const BG_COLOR = '#ecebe8'
 
 export function buildStyle(initial: BasemapId): StyleSpecification {
   if (!USE_BASEMAP)
@@ -96,13 +96,13 @@ export function buildStyle(initial: BasemapId): StyleSpecification {
         },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': BG_COLOR } },
-      { id: 'basemap-emap', type: 'raster', source: 'emap', layout: { visibility: initial === 'emap' ? 'visible' : 'none' }, paint: { 'raster-saturation': -0.35, 'raster-opacity': 0.95 } },
+      { id: 'basemap-emap', type: 'raster', source: 'emap', layout: { visibility: initial === 'emap' ? 'visible' : 'none' }, paint: { 'raster-saturation': -1, 'raster-contrast': -0.25, 'raster-brightness-min': 0.16, 'raster-opacity': 1 } },
       { id: 'basemap-photo', type: 'raster', source: 'photo', layout: { visibility: initial === 'photo' ? 'visible' : 'none' } },
       ...(TY_ENABLED
         ? ([
             ...(PACKED_TILES ? [] : [{ id: 'overlay-landsect', type: 'raster', source: 'landsect', minzoom: 15, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.85 } }]),
-            { id: 'ty-community-fill', type: 'fill', source: 'tyComm', 'source-layer': 'Community', paint: { 'fill-color': '#059669', 'fill-opacity': 0.06 } },
-            { id: 'ty-community-line', type: 'line', source: 'tyComm', 'source-layer': 'Community', paint: { 'line-color': '#059669', 'line-width': 1.6, 'line-opacity': 0.8 } },
+            { id: 'ty-community-fill', type: 'fill', source: 'tyComm', 'source-layer': 'Community', paint: { 'fill-color': '#a8823a', 'fill-opacity': 0.05 } },
+            { id: 'ty-community-line', type: 'line', source: 'tyComm', 'source-layer': 'Community', paint: { 'line-color': '#a8823a', 'line-width': 1.2, 'line-opacity': 0.55, 'line-dasharray': [2, 2] } },
           ] as StyleSpecification['layers'])
         : []),
       {
@@ -115,7 +115,7 @@ export function buildStyle(initial: BasemapId): StyleSpecification {
         ...(TY_ENABLED ? { maxzoom: 16 } : {}),
         layout: { visibility: HAS_3DTILES ? 'none' : 'visible' },
         paint: {
-          'fill-extrusion-color': '#f4f4f1',
+          'fill-extrusion-color': '#eceef1',
           'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 9],
           'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
           'fill-extrusion-opacity': 0.9,
@@ -131,7 +131,7 @@ export function buildStyle(initial: BasemapId): StyleSpecification {
               minzoom: 16,
               layout: { visibility: HAS_3DTILES ? 'none' : 'visible' },
               paint: {
-                'fill-extrusion-color': '#f4f4f1',
+                'fill-extrusion-color': '#eceef1',
                 'fill-extrusion-height': ['coalesce', ['to-number', ['get', 'BUILD_H']], 6],
                 'fill-extrusion-opacity': 0.92,
               },

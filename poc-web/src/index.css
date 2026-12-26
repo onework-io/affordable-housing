@@ -6,8 +6,8 @@ html, body, #root { height: 100%; margin: 0; }
 /* 一律淺色表單：避免系統深色模式把下拉選單變成黑底、文字看不清 */
 :root { color-scheme: light; }
 select, option, optgroup, input, textarea { color-scheme: light; background-color: #fff; color: #1f2937; }
-option:checked { background-color: #d1fae5; color: #065f46; }
-body { @apply bg-slate-100 text-ink font-sans antialiased; }
+option:checked { background-color: #eef0f4; color: #1e2a3f; }
+body { @apply bg-paper text-ink font-sans antialiased; }
 
 @layer components {
   .panel { @apply rounded-xl bg-white shadow-card; }
@@ -21,27 +21,62 @@ body { @apply bg-slate-100 text-ink font-sans antialiased; }
   .seg-off { @apply border-slate-200 bg-white text-ink hover:bg-brand-soft; }
 }
 
-/* 社區標籤卡（MapLibre Marker） */
+/* 社區標籤卡（MapLibre Marker）：白卡、海軍藍標題、金色數字 */
 .community-card { cursor: pointer; }
 .community-card .box {
-  background: #fff; border: 2px solid #059669; border-radius: 8px; padding: 4px 8px; min-width: 150px;
-  box-shadow: 0 6px 16px rgba(15,23,42,.18); font-size: 11px; line-height: 1.45; color: #1f2937;
+  background: rgba(255,255,255,.96); border: 1px solid #d9dde4; border-radius: 10px; padding: 5px 9px; min-width: 140px;
+  box-shadow: 0 8px 22px rgba(20,28,44,.14); font-size: 11px; line-height: 1.5; color: #4b5260;
 }
-.community-card .title { color: #059669; font-weight: 700; font-size: 13px; }
-.community-card .num { color: #e11d48; font-weight: 700; }
-.community-card .pin { width: 2px; height: 26px; background: #059669; margin: 0 auto; }
-.community-card.dim .box { opacity: .55; border-color: #cbd5e1; }
-.community-card.dim .title { color: #64748b; }
-.community-card.active .box { background: #059669; color: #fff; }
-.community-card.active .title, .community-card.active .num { color: #fff; }
+.community-card .title { color: #1e2a3f; font-weight: 700; font-size: 13px; font-family: "Noto Serif TC", serif; letter-spacing: .02em; }
+.community-card .num { color: #a8823a; font-weight: 700; }
+.community-card .pin { width: 1px; height: 30px; background: linear-gradient(#1e2a3f, rgba(30,42,63,.1)); margin: 0 auto; }
+.community-card.dim .box { opacity: .5; }
+.community-card.dim .title { color: #6f7581; }
+.community-card.active .box { background: #1e2a3f; border-color: #1e2a3f; color: #d9dde4; }
+.community-card.active .title { color: #fff; }
+.community-card.active .num { color: #d6b875; }
 
-.maplibregl-ctrl-bottom-right { bottom: 36px; }
+.maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: 84px; }
+@media (min-width: 768px) { .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: 96px; } }
+@media (max-width: 767px) { .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; } }
 
 .cards-compact .community-card .addr, .cards-compact .community-card .dist { display: none; }
 .cards-compact .community-card .box { min-width: 0; }
 .community-card.active .pin { display: none; }
 
-.community-card .match { margin-top: 1px; padding-top: 1px; border-top: 1px dashed #a7f3d0; font-weight: 600; }
-.community-card.cmp .box { box-shadow: 0 0 0 3px #a7f3d0, 0 6px 16px rgba(15,23,42,.18); }
+.community-card .match { margin-top: 1px; padding-top: 1px; border-top: 1px dashed #d6b875; font-weight: 600; }
+.community-card.cmp .box { box-shadow: 0 0 0 3px #d6b875, 0 8px 22px rgba(20,28,44,.14); }
 .community-card .cmp-tag { display: none; font-size: 10px; font-weight: 600; margin-left: 4px; }
 .community-card.cmp .cmp-tag { display: inline; }
+
+/* 地圖上的設施膠囊標籤：名稱＋走幾分 */
+.place-pill { pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  background: rgba(255,255,255,.94); border: 1px solid #e1e3e8; border-radius: 999px; padding: 2px 8px 2px 3px;
+  font-size: 11px; color: #1d2433; box-shadow: 0 3px 10px rgba(20,28,44,.12); transform: translateY(-4px); }
+.place-pill .ic { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 999px; background: #1e2a3f; color: #fff; font-size: 9px; font-weight: 700; }
+.place-pill .w { color: #a8823a; font-weight: 700; }
+.place-pill.hl { background: #1e2a3f; color: #fff; border-color: #1e2a3f; }
+.place-pill.hl .ic { background: #d6b875; color: #1e2a3f; }
+.place-pill.hl .w { color: #d6b875; }
+
+/* 前台外框 */
+.serif { font-family: "Noto Serif TC", serif; }
+.sheet .panel { @apply rounded-none shadow-none bg-transparent; }
+.sheet .panel + .panel { border-top: 1px solid #eceef2; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+.maplibregl-popup-content { border-radius: 12px; box-shadow: 0 10px 30px rgba(20,28,44,.18); }
+
+/* 回答／模擬一天時：社區標籤卡精簡，讓路線看得清楚 */
+.answering .community-card .addr, .answering .community-card .dist, .answering .community-card .match { display: none; }
+.answering .community-card .box { min-width: 0; padding: 3px 8px; }
+.answering .community-card:not(.active) { opacity: .45; }
+.answering .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group { display: none; }
+
+/* 單棟室內檢視：各戶標籤 */
+.bv-unit-label { pointer-events: auto; position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  background: rgba(255,255,255,.95); border: 1px solid #dfe2e7; border-radius: 12px; padding: 4px 9px; font-size: 11px; color: #4b5260;
+  box-shadow: 0 6px 18px rgba(20,28,44,.16); white-space: nowrap; }
+.bv-unit-label b { font-family: "Noto Serif TC", serif; font-size: 13px; color: #1e2a3f; }
+.bv-unit-label.on { border-color: #d6b875; }
+.bv-unit-label.on span { color: #a8823a; font-weight: 600; }

@@ -125,3 +125,12 @@ export interface ModelManifest {
 /** 公車站牌（位置：OpenStreetMap；經過路線：桃園市公車動態資訊系統 2017 資料） */
 export interface BusRoute { code: string; from: string; to: string }
 export interface BusStop { id: string; name: string; lngLat: LngLat; routes: BusRoute[] }
+
+/** 生活圈 POI（public/data/poi.json） */
+export type PoiCategory = 'restaurant' | 'attraction' | 'museum' | 'hotel' | 'consume'
+export interface PoiItem {
+  id: string; name: string; cat: PoiCategory; lngLat: LngLat
+  district: string; addr: string; tel: string; cuisine: string; hours: string
+  web: string; price: string; en: string; src: string; srcUrl: string; desc: string
+}
+export interface PoiHit extends PoiItem { distanceKm: number }

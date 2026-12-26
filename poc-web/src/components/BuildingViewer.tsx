@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { getModelUrl } from '@/utils/modelStore'
+import { useUiStore } from '@/store/useUiStore'
 import { selectedCommunity, selectedUnit, useAppStore } from '@/store/useAppStore'
 import * as api from '@/services/api'
 import { resolveAsset } from '@/utils/assetUrl'
@@ -13,9 +14,9 @@ import type { ModelManifest, ModelPlacement } from '@/types'
 
 const C_BASE = new THREE.Color('#f4f5f2')
 const C_PODIUM = new THREE.Color('#e5e7e3')
-const C_SEL = new THREE.Color('#10b981')
-const C_HOVER = new THREE.Color('#a7f3d0')
-const C_SALE = new THREE.Color('#d1fae5')
+const C_SEL = new THREE.Color('#c49840')
+const C_HOVER = new THREE.Color('#e6d3a3')
+const C_SALE = new THREE.Color('#f3ead6')
 const EXPLODE_GAP = 2.4 // 分層展開時每層間距（公尺）
 
 interface FloorObj {
@@ -141,6 +142,7 @@ async function buildSingleGlb(url: string, m: ModelPlacement, towerIds: string[]
 
 export default function BuildingViewer() {
   const s = useAppStore()
+  const tabOpen = useUiStore((u) => !!u.tab)
   const c = selectedCommunity(s)
   const unit = selectedUnit(s)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -154,6 +156,11 @@ export default function BuildingViewer() {
   const [ghost, setGhost] = useState(true)
   const [matMode, setMatMode] = useState<MatMode>('white')
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
+  /** 室內檢視：把選取的樓層整層抽出，顯示隔間、家具與材質 */
+  const [interior, setInterior] = useState(false)
+  const [intBusy, setIntBusy] = useState(false)
+  const manifestRef = useRef<ModelManifest | null>(null)
+  const labelHostRef = useRef<HTMLDivElement>(null)
 
   const towers = c?.towers ?? []
   const maxLevel = Math.max(0, ...towers.map((t) => t.toFloor))
@@ -176,7 +183,7 @@ export default function BuildingViewer() {
     host.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#eef2f0')
+    scene.background = new THREE.Color('#f1f0ec')
     scene.fog = new THREE.Fog('#eef2f0', 400, 900)
     const camera = new THREE.PerspectiveCamera(40, host.clientWidth / host.clientHeight, 0.5, 3000)
     const controls = new OrbitControls(camera, renderer.domElement)
@@ -249,6 +256,7 @@ export default function BuildingViewer() {
         return
       }
       const manifest: ModelManifest = await api.getModelManifest(c.model!.manifestUrl)
+      manifestRef.current = manifest
       const loader = new GLTFLoader()
       const geoms = new Map<string, { scene: THREE.Group; edges: Map<THREE.BufferGeometry, THREE.EdgesGeometry> }>()
       let done = 0
@@ -375,8 +383,10 @@ export default function BuildingViewer() {
       const isHover = hover?.id === f.id
       const onSale = saleByFloor.get(`${f.tower}|${f.level}`) ?? 0
       f.mat.color.copy(isSel ? C_SEL : isHover ? C_HOVER : isPodium ? C_PODIUM : onSale && !sel ? C_SALE : C_BASE)
-      const dim = ghost && !!sel && !isSel && !isHover
-      f.mat.opacity = dim ? 0.18 : 1
+      const dim = (ghost && !!sel && !isSel && !isHover) || interior
+      // 室內檢視時其他樓層全部隱藏，只留抽出的這一層
+      if (interior) f.group.visible = false
+      f.mat.opacity = interior ? 0.1 : dim ? 0.18 : 1
       f.mat.depthWrite = !dim
       for (const l of f.lines) l.visible = !dim && matMode === 'white'
       for (const { mesh, orig } of f.meshes) {
@@ -390,7 +400,95 @@ export default function BuildingViewer() {
         om.needsUpdate = true
       }
     }
-  }, [ready, tower, cut, explode, ghost, matMode, sel?.tower, sel?.level, hover?.id, saleByFloor, maxLevel])
+  }, [ready, tower, cut, explode, ghost, matMode, sel?.tower, sel?.level, hover?.id, saleByFloor, maxLevel, interior])
+
+  // 室內檢視：載入 Blender 處理好的室內 GLB（切開天花板、隔間、家具、材質），整層抽出並標示各戶
+  const canInterior = !!sel && (sel.tower === 'T1' || sel.tower === 'T2') && sel.level >= 3 && sel.level <= 33 && c?.id === 'A11'
+  useEffect(() => {
+    if (!interior) return
+    const ctx = ctxRef.current
+    const man = manifestRef.current
+    if (!ctx || !man || !sel || !canInterior) { setInterior(false); return }
+    let disposed = false
+    let raf = 0
+    const group = new THREE.Group()
+    const labels: { el: HTMLButtonElement; p: THREE.Vector3 }[] = []
+    setIntBusy(true)
+    ;(async () => {
+      const base = `${import.meta.env.BASE_URL}models/interior/${sel.tower}`
+      const [url, meta] = await Promise.all([resolveAsset(`${base}.glb`), fetch(`${base}.json`).then((r) => r.json())])
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)
+      if (disposed) return
+      const ref = man.floors.find((f) => f.tower === sel.tower && f.level === 15)
+      const cur = man.floors.find((f) => f.tower === sel.tower && f.level === sel.level)
+      const dy = cur && ref ? cur.minY - ref.minY : 0
+      gltf.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+        if (m?.map) { m.map.anisotropy = 8; m.map.colorSpace = THREE.SRGBColorSpace }
+      })
+      group.add(gltf.scene)
+      group.position.y = dy
+      ctx.root.add(group)
+      // 整層抽出：沿 +X 滑出塔外
+      const box0 = new THREE.Box3().setFromObject(gltf.scene)
+      const slide = box0.max.x - box0.min.x + 14
+      const t0 = performance.now()
+      const host = labelHostRef.current
+      const st = useAppStore.getState()
+      for (const u of meta.units as { code: string; x: number; y: number; z: number }[]) {
+        if (!host) break
+        const unitRow = st.units.find((x) => x.tower === sel.tower && x.level === sel.level && x.code === u.code)
+        const el = document.createElement('button')
+        const status = unitRow?.status === 'on-sale' ? '銷售中' : unitRow?.status === 'reserved' ? '保留' : '已售'
+        el.className = `bv-unit-label ${unitRow?.status === 'on-sale' ? 'on' : ''}`
+        const t = document.createElement('b'); t.textContent = `${sel.level}F-${u.code}`
+        const d = document.createElement('span'); d.textContent = unitRow ? `${unitRow.layout.slice(0, 2)}・${unitRow.area} 坪・${status}` : ''
+        el.append(t, d)
+        el.addEventListener('click', () => unitRow && useAppStore.getState().selectUnit(unitRow.id))
+        host.appendChild(el)
+        labels.push({ el, p: new THREE.Vector3(u.x, u.y, u.z) })
+      }
+      setIntBusy(false)
+      const v = new THREE.Vector3()
+      const tick = (now: number) => {
+        const k = Math.min(1, (now - t0) / 1100)
+        const e = 1 - Math.pow(1 - k, 3)
+        group.position.x = slide * e
+        group.position.y = dy + Math.sin(Math.PI * e) * 4
+        if (k === 1 && !group.userData.fitted) {
+          group.userData.fitted = true
+          const box = new THREE.Box3().setFromObject(group)
+          const center = box.getCenter(new THREE.Vector3())
+          const r = box.getSize(new THREE.Vector3()).length() / 2
+          const cam = ctx.camera
+          const vHalf = THREE.MathUtils.degToRad(cam.fov / 2)
+          const hHalf = Math.atan(Math.tan(vHalf) * cam.aspect)
+          const dist = (r / Math.sin(Math.min(vHalf, hHalf))) * 1.05
+          ctx.controls.target.copy(center)
+          cam.position.copy(center).addScaledVector(new THREE.Vector3(0.28, 0.9, 0.34).normalize(), dist)
+          cam.updateProjectionMatrix()
+          ctx.controls.update()
+        }
+        const rect = ctx.renderer.domElement.getBoundingClientRect()
+        for (const l of labels) {
+          v.copy(l.p).applyMatrix4(group.matrixWorld).project(ctx.camera)
+          const vis = v.z < 1 && k === 1
+          l.el.style.display = vis ? '' : 'none'
+          l.el.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * rect.width}px, ${((1 - v.y) / 2) * rect.height}px)`
+        }
+        raf = requestAnimationFrame(tick)
+      }
+      raf = requestAnimationFrame(tick)
+    })().catch((e) => { console.error('[interior]', e); setIntBusy(false); setInterior(false) })
+    return () => {
+      disposed = true
+      cancelAnimationFrame(raf)
+      ctx.root.remove(group)
+      for (const l of labels) l.el.remove()
+      setTimeout(() => ctxRef.current?.fit(), 30)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interior, sel?.tower, sel?.level])
 
   // 分層展開或切換棟別後重新取景
   useEffect(() => {
@@ -404,17 +502,21 @@ export default function BuildingViewer() {
   const hoverInfo = hover && floorsRef.current.find((f) => f.id === hover.id)
 
   return (
-    <div className="absolute inset-0 z-20 overflow-hidden rounded-xl bg-[#eef2f0]" data-testid="building-viewer">
+    <div className="absolute inset-0 z-20 overflow-hidden bg-[#f1f0ec]" data-testid="building-viewer">
       <div ref={hostRef} className="absolute inset-0" />
+      <div ref={labelHostRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
+      {interior && !intBusy && (
+        <div className="pointer-events-none absolute bottom-[72px] left-3 right-3 rounded-2xl bg-white/90 px-3 py-1.5 text-center text-[10px] text-ink-muted shadow-card md:bottom-[100px] md:left-1/2 md:right-auto md:-translate-x-1/2 md:rounded-full md:px-4 md:text-[11px]">室內隔間與家具為示意配置（PoC 替代模型，Blender 處理後轉 GLB）；點各戶標籤看戶別資料</div>
+      )}
 
       {/* 上方工具列 */}
-      <div className="absolute left-3 right-3 top-3 flex flex-wrap items-center gap-2">
+      <div className={`no-scrollbar absolute left-3 right-3 top-[84px] flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 md:right-16 md:top-[92px] md:flex-wrap md:overflow-visible [&>*]:shrink-0 ${tabOpen ? 'md:left-[432px]' : 'md:left-4'}`}>
         <button className="btn-ghost py-1.5 text-xs shadow-card" data-testid="close-building" onClick={() => s.closeBuilding()}>
           ← 返回圖台
         </button>
-        <div className="rounded-lg bg-white/95 px-3 py-1.5 text-sm font-bold text-brand shadow-card">
+        <div className="serif rounded-full bg-white/95 px-3.5 py-1.5 text-sm font-bold text-ink shadow-card">
           單棟檢視 · {c.name}
-          <span className="ml-2 text-xs font-normal text-ink-muted">three.js · BIM 分層模型</span>
+          <span className="ml-2 font-sans text-xs font-normal text-ink-muted">BIM 分層模型</span>
         </div>
         <div className="flex overflow-hidden rounded-lg border border-slate-200 bg-white text-xs shadow-card">
           {[{ id: 'ALL', label: '全部' }, ...towers.map((t) => ({ id: t.id, label: t.label || t.id }))].map((t) => (
@@ -446,6 +548,11 @@ export default function BuildingViewer() {
         <button className="btn-ghost py-1.5 text-xs shadow-card" onClick={() => ctxRef.current?.fit()}>
           重設視角
         </button>
+        {canInterior && (
+          <button className={`py-1.5 text-xs shadow-card ${interior ? 'btn-ghost' : 'btn rounded-lg bg-gold text-white hover:opacity-90'}`} data-testid="bv-interior" disabled={intBusy} onClick={() => setInterior(!interior)}>
+            {intBusy ? '載入室內…' : interior ? '收回樓層' : `看 ${towerLabel(sel!.tower)} ${sel!.level}F 室內`}
+          </button>
+        )}
         {sel && (
           <button className="btn-primary py-1.5 text-xs shadow-card" data-testid="bv-viewshed" onClick={() => s.runViewshed()}>
             🔭 從 {towerLabel(sel.tower)} {sel.level > 90 ? 'RF' : `${sel.level}F`} 做視野分析
@@ -454,12 +561,12 @@ export default function BuildingViewer() {
       </div>
 
       {/* 樓層索引：每棟一欄，顯示銷售中戶數 */}
-      {ready && (
-        <div className="absolute bottom-10 right-3 top-16 flex gap-1.5 overflow-y-auto rounded-xl bg-white/95 p-2 shadow-card" data-testid="bv-floor-index">
+      {ready && !interior && (
+        <div className="absolute bottom-[84px] right-3 top-[140px] md:top-[190px] flex gap-1.5 overflow-y-auto rounded-2xl bg-white/90 p-2 shadow-float backdrop-blur md:bottom-[100px]" data-testid="bv-floor-index">
           {towers
             .filter((t) => tower === 'ALL' || t.id === tower)
             .map((t) => (
-              <div key={t.id} className="flex w-14 flex-col gap-0.5">
+              <div key={t.id} className="flex w-11 flex-col gap-0.5 md:w-14">
                 <div className="sticky top-0 bg-white pb-1 text-center text-[11px] font-bold">{t.label}</div>
                 {Array.from({ length: t.toFloor - t.fromFloor + 1 }, (_, i) => t.toFloor - i).map((lv) => {
                   const n = saleByFloor.get(`${t.id}|${lv}`) ?? 0
@@ -469,10 +576,10 @@ export default function BuildingViewer() {
                       key={lv}
                       data-testid={`bv-floor-${t.id}-${lv}`}
                       onClick={() => s.setFloorFilter({ tower: t.id, level: lv })}
-                      className={`flex items-center justify-between rounded px-1.5 py-0.5 text-[11px] ${on ? 'bg-brand font-bold text-white' : n ? 'bg-emerald-50 text-ink hover:bg-brand-soft' : 'text-ink-muted hover:bg-slate-100'}`}
+                      className={`flex items-center justify-between rounded px-1.5 py-0.5 text-[11px] ${on ? 'bg-brand font-bold text-white' : n ? 'text-ink hover:bg-gold-soft' : 'text-ink-faint hover:bg-slate-100'}`}
                     >
                       <span>{lv}F</span>
-                      {n > 0 && <span className={`rounded-full px-1 text-[10px] ${on ? 'bg-white text-brand' : 'bg-rose-500 text-white'}`}>{n}</span>}
+                      {n > 0 && <span className={`rounded-full px-1 text-[10px] ${on ? 'bg-gold-light text-brand' : 'bg-gold text-white'}`}>{n}</span>}
                     </button>
                   )
                 })}
@@ -494,8 +601,8 @@ export default function BuildingViewer() {
         </div>
       )}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-700/80 py-1 text-center text-[11px] text-white">
-        拖曳旋轉、滾輪縮放、右鍵平移；點樓層或右側樓層索引，右方列出該層戶別。淺綠＝有銷售中戶別。3D 為 PoC 替代模型。
+      <div className="pointer-events-none absolute bottom-[72px] left-3 right-24 hidden text-[10px] text-ink-faint md:block md:bottom-[96px]">
+        拖曳旋轉、滾輪縮放、右鍵平移；點樓層或右側樓層索引，右方列出該層戶別。金色數字＝該層銷售中戶數。3D 為 PoC 替代模型。
       </div>
     </div>
   )

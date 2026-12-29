@@ -6,7 +6,7 @@ import { CATEGORY, CATEGORY_KEYS } from '@/config/lifeCircle'
 import { selectedCommunity, selectedUnit, useAppStore } from '@/store/useAppStore'
 import type { Unit } from '@/types'
 import { busStats, fmtKm, haversine } from '@/utils/geo'
-import { DEMO_VR, EMBED_VR } from '@/config/vr'
+import { DEMO_VR } from '@/config/vr'
 import { filterSummary, isFilterActive, matchUnit } from '@/config/filters'
 
 const STATUS: Record<Unit['status'], { label: string; cls: string }> = {
@@ -241,19 +241,13 @@ function UnitDetail({ unit, towerLabel }: { unit: Unit; towerLabel: string }) {
         <dd>{price(unit)}</dd>
       </dl>
       {unit.panoUrl ? (
-        EMBED_VR ? (
-          <button className="btn-primary mt-3 w-full" data-testid="open-pano" onClick={() => s.openPano(unit.id)}>
-            🔄 開啟 720 環景看屋
-          </button>
-        ) : (
-          <a className="btn-primary mt-3 w-full" data-testid="open-pano" href={unit.panoUrl} target="_blank" rel="noopener noreferrer">
-            🔄 開啟 720 環景看屋 ↗
-          </a>
-        )
+        <button className="btn-primary mt-3 w-full" data-testid="open-pano" onClick={() => s.openPano(unit.id)}>
+          🔄 開啟 720 環景看屋
+        </button>
       ) : (
         <div className="mt-3 rounded-lg border border-dashed border-slate-300 p-2 text-center text-sm text-ink-muted">720 環景尚未提供</div>
       )}
-      {unit.panoUrl && <p className="mt-2 text-[11px] text-ink-faint">環景為示範連結（{DEMO_VR.provider}，非本戶實景）；視窗內另可切換 3D 實景（高斯潑濺）。</p>}
+      {unit.panoUrl && <p className="mt-2 text-[11px] text-ink-faint">環景為示範（{DEMO_VR.provider}，非本戶實景）；視窗內另可切換 3D 實景（高斯潑濺）。</p>}
       <p className="mt-1 text-[11px] text-ink-faint">3D 已將此戶所在樓層標示為綠色；格局圖請見平台房源詳細頁。</p>
     </section>
   )

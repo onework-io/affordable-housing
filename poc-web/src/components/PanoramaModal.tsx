@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { selectedCommunity, useAppStore } from '@/store/useAppStore'
 import { toursFor } from '@/config/vr'
+import { PanoViewer } from './PanoViewer'
 
 export function PanoramaModal() {
   const s = useAppStore()
@@ -71,15 +72,20 @@ export function PanoramaModal() {
             <button className="btn-ghost py-1.5 text-xs" onClick={fullscreen} data-testid="pano-fullscreen">
               ⛶ 全螢幕
             </button>
-            <a className="btn-ghost py-1.5 text-xs" href={tour.url} target="_blank" rel="noopener noreferrer">
-              新分頁開啟 ↗
-            </a>
+            {tour.kind !== '720' && (
+              <a className="btn-ghost py-1.5 text-xs" href={tour.url} target="_blank" rel="noopener noreferrer">
+                新分頁開啟 ↗
+              </a>
+            )}
             <button className="grid h-9 w-9 place-items-center rounded-lg text-2xl leading-none text-ink-faint hover:bg-slate-100 hover:text-ink" onClick={() => s.openPano(null)} aria-label="關閉" data-testid="pano-close">
               ×
             </button>
           </div>
         </div>
         <div ref={frameBox} className="relative min-h-0 flex-1 bg-slate-900">
+          {tour.kind === '720' ? (
+            <PanoViewer key={`${unit.id}-${tour.id}`} src={tour.url} onReady={() => setLoaded(true)} />
+          ) : (
           <iframe
             key={`${unit.id}-${tour.id}`}
             title={`${unit.label} ${tour.label}`}
@@ -90,6 +96,7 @@ export function PanoramaModal() {
             referrerPolicy="no-referrer-when-downgrade"
             onLoad={() => setLoaded(true)}
           />
+          )}
           {!loaded && (
             <div className="absolute inset-0 grid place-items-center text-sm text-white/80">
               <div className="flex flex-col items-center gap-3">
@@ -100,7 +107,7 @@ export function PanoramaModal() {
             </div>
           )}
           <div className="pointer-events-none absolute bottom-3 left-3 rounded bg-black/55 px-2 py-1 text-[11px] text-white">
-            示範：{tour.provider}（非本戶實景）・{tour.kind === '3dgs' ? '拖曳旋轉、滾輪縮放、可自由移動視角' : '拖曳環視'}・Esc 關閉
+            示範：{tour.provider}（非本戶實景）・{tour.kind === '3dgs' ? '拖曳旋轉、滾輪縮放、可自由移動視角' : '拖曳環視、滾輪縮放'}・Esc 關閉
           </div>
         </div>
       </div>

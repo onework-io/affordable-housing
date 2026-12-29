@@ -1,9 +1,10 @@
 // 線上賞屋（720 環景）示範連結
 // 正式版：每一戶對應既有 720 環景平台的連結，由後台「環景連結管理」維護。
-// PoC：所有有環景的戶別都先指向同一個外部 720 環景（AIHouse），非本戶實景。
+// PoC：所有有環景的戶別都先指向同一張自建環景（以示意室內模型於 Blender 算圖），非本戶實景。
+// 播放器為自建（three.js），不使用外部環景平台。
 export const DEMO_VR = {
-  url: 'https://www.aihouse.com/720/S114961257?lang=zh-TW',
-  provider: 'AIHouse 720 環景（特力屋 鄉村臥房）',
+  url: 'pano/unit_A3.jpg',
+  provider: '自建 720 環景（示意室內模型算圖）',
 }
 
 /** 是否嘗試以 iframe 嵌入（發佈環境不允許嵌入外部網站時以 VITE_EMBED_VR=off 關閉，改為另開分頁） */
